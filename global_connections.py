@@ -9,7 +9,7 @@ from sqlalchemy import text
 import pyTigerGraph as tg
 from dotenv import load_dotenv
 from pydantic import BaseModel
-
+from datetime import datetime, timezone
 from storage_service import generate_secure_expiry_url
 from progress_service import process_topic_completion, process_quiz_submission
 
@@ -114,10 +114,14 @@ def _sync_ensure_graph_node(student_id: int, email: str) -> str:
             raise Exception("Vertex missing")
     except Exception:
         print(f"⚠️ Lazy Init: Synchronizing missing student node {student_vertex_id}...")
+        
+        # ✅ Generate an ISO/formatted UTC timestamp string for TigerGraph RESTPP
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        
         graph_conn.upsertVertex(
             vertexType="Student",
             vertexId=student_vertex_id,
-            attributes={"email": email, "created_at": "NOW()"}
+            attributes={"email": email, "created_at": now_str}
         )
     return student_vertex_id
 
@@ -181,28 +185,43 @@ async def get_topic_details_and_media(topic_id: str, user_id: int):
         if not topic_vertices:
             raise HTTPException(status_code=404, detail=f"Topic '{topic_id}' not found.")
         
-        vertex_data = topic_vertices if isinstance(topic_vertices, list) and len(topic_vertices) > 0 else topic_vertices
+        # ✅ FIX: Added [0] to extract the dict from the list
+        vertex_data = topic_vertices[0] if isinstance(topic_vertices, list) and len(topic_vertices) > 0 else topic_vertices
         topic_attrs = vertex_data.get("attributes", {}) if isinstance(vertex_data, dict) else {}
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching topic vertex: {str(e)}")
 
+    # 3. Fetch connected Quiz ID for this Topic via HAS_QUIZ edge
+    quiz_id = None
+    try:
+        quiz_edges = await asyncio.to_thread(
+            graph_conn.getEdges, "Topic", topic_id, "HAS_QUIZ"
+        )
+        if quiz_edges:
+            if isinstance(quiz_edges, list) and len(quiz_edges) > 0:
+                quiz_id = quiz_edges[0].get("to_id") if isinstance(quiz_edges[0], dict) else None
+            elif isinstance(quiz_edges, dict):
+                quiz_id = quiz_edges.get("to_id")
+    except Exception as e:
+        print(f"⚠️ Quiz lookup warning: {e}")
+
     video_key = topic_attrs.get("video_path")
     pdf_key = topic_attrs.get("pdf_path")
 
-    # 3. Generate presigned Cloudflare R2 links (60-minute expiry)
+    # 4. Generate presigned Cloudflare R2 links (60-minute expiry)
     signed_video_url = await generate_secure_expiry_url(video_key) if video_key else None
     signed_pdf_url = await generate_secure_expiry_url(pdf_key) if pdf_key else None
 
     return {
         "topic_id": topic_id,
         "title": topic_attrs.get("title"),
+        "quiz_id": quiz_id,
         "signed_video_url": signed_video_url,
         "signed_pdf_url": signed_pdf_url,
         "prerequisite_status": prereq_result
     }
-
 # ----------------------------------------------------
 # 🔍 3. QUESTION REMEDIATION LOOKUP
 # ----------------------------------------------------
@@ -218,6 +237,23 @@ async def get_question_remediation_links(question_id: str):
     return {
         "question_id": question_id,
         "remediation": remediation_data
+    }
+
+# ----------------------------------------------------
+# ❓ 4. GET QUIZ QUESTIONS
+# ----------------------------------------------------
+@app.get("/api/quizzes/{quiz_id}/questions")
+async def get_quiz_questions(quiz_id: str):
+    try:
+        questions_data = await asyncio.to_thread(
+            graph_conn.runInstalledQuery, "GetQuizQuestions", {"quiz_id": quiz_id}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Quiz query error: {str(e)}")
+
+    return {
+        "quiz_id": quiz_id,
+        "questions": questions_data
     }
 
 # ----------------------------------------------------

@@ -6,9 +6,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Cloudflare R2 Credentials (Uses fallback dummy values if missing from .env)
-R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "dummy_account_id")
-R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "dummy_access_key")
-R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "dummy_secret_key")
+R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "dummy-account-id")
+R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "dummy-access-key")
+R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "dummy-secret-key")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "student-assets")
 
 # Construct custom endpoint required by Cloudflare R2 API architecture

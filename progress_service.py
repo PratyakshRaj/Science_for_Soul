@@ -1,6 +1,7 @@
 import asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime, timezone
 import global_connections
 
 # ----------------------------------------------------
@@ -9,6 +10,7 @@ import global_connections
 def _sync_mark_topic_complete(student_id: int, topic_id: str) -> bool:
     """Tells TigerGraph to create a 'COMPLETED_TOPIC' edge between student and topic."""
     student_vertex_id = f"student_{student_id}"
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     try:
         global_connections.graph_conn.upsertEdge(
             sourceVertexType="Student",
@@ -16,7 +18,7 @@ def _sync_mark_topic_complete(student_id: int, topic_id: str) -> bool:
             edgeType="COMPLETED_TOPIC",
             targetVertexType="Topic",
             targetVertexId=topic_id,
-            attributes={"completed_at": "NOW()"}
+            attributes={"completed_at": now_str}
         )
         return True
     except Exception as e:
@@ -26,6 +28,7 @@ def _sync_mark_topic_complete(student_id: int, topic_id: str) -> bool:
 def _sync_record_quiz_performance(student_id: int, quiz_id: str, score: float, passed: bool) -> bool:
     """Tells TigerGraph about quiz performance to flag knowledge gaps dynamically."""
     student_vertex_id = f"student_{student_id}"
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     try:
         global_connections.graph_conn.upsertEdge(
             sourceVertexType="Student",
@@ -33,7 +36,7 @@ def _sync_record_quiz_performance(student_id: int, quiz_id: str, score: float, p
             edgeType="ATTEMPTED_QUIZ",
             targetVertexType="Quiz",
             targetVertexId=quiz_id,
-            attributes={"score": score, "passed": passed, "attempted_at": "NOW()"}
+            attributes={"score": score, "passed": passed, "attempted_at": now_str}
         )
         return True
     except Exception as e:
