@@ -5,23 +5,17 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Cloudflare R2 Credentials (Uses fallback dummy values if missing from .env)
 R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "dummy-account-id")
 R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "dummy-access-key")
 R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "dummy-secret-key")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "student-assets")
 
-# Construct custom endpoint required by Cloudflare R2 API architecture
 R2_ENDPOINT_URL = f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
 
-# Force path-style routing to comply with R2 structural requirements
 s3_config = Config(s3={'addressing_style': 'path'})
 
 async def generate_secure_expiry_url(asset_path: str) -> str:
-    """
-    Accepts a relative asset path (e.g., 'courses/vectors/cross_product.mp4')
-    and returns a secured, tokenized URL that expires in exactly 60 minutes.
-    """
+    """Generates a tokenized Cloudflare R2 presigned URL expiring in 60 minutes."""
     session = aioboto3.Session()
     
     async with session.client(
@@ -38,7 +32,6 @@ async def generate_secure_expiry_url(asset_path: str) -> str:
                 'Bucket': R2_BUCKET_NAME,
                 'Key': asset_path
             },
-            ExpiresIn=3600  # Strict 60-minute duration window specified by architecture
+            ExpiresIn=3600
         )
-        
         return presigned_url
