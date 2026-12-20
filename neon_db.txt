@@ -1,0 +1,59 @@
+ -- 1. Create the Video Progress Table
+CREATE TABLE IF NOT EXISTS student_video_progress (
+    user_id INT NOT NULL,
+    lesson_id VARCHAR(100) NOT NULL,
+    completed BOOLEAN DEFAULT TRUE,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    PRIMARY KEY (user_id, lesson_id)
+);
+CREATE INDEX IF NOT EXISTS idx_video_progress_user ON student_video_progress(user_id);
+
+-- 2. Create the Quiz Attempts Table
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL,
+    quiz_id VARCHAR(100) NOT NULL,
+    score NUMERIC(5, 2) NOT NULL,
+    passed BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user ON quiz_attempts(user_id);
+
+ -----------------------------------------------------------------------------------
+ -- 2. Create the exact table structure our script expects
+ CREATE TABLE users (
+     id SERIAL PRIMARY KEY,
+     password VARCHAR(255) UNIQUE NOT NULL,
+     email VARCHAR(255) UNIQUE NOT NULL,
+     is_active BOOLEAN DEFAULT TRUE,
+     has_active_subscription BOOLEAN DEFAULT FALSE
+ );
+ 
+ -- 3. Seed the database with our 3 test scenarios
+ INSERT INTO users (password, email, is_active, has_active_subscription) VALUES 
+ ('pk@12','paid_student@test.com', TRUE, TRUE),      -- User ID: 1
+ ('pk@16','unpaid_student@test.com', TRUE, FALSE),   -- User ID: 2
+ ('pk@19','new_paid_student@test.com', TRUE, TRUE);  -- User ID: 3
+ ------------------------------------------------------------------------------------
+
+ALTER TABLE quiz_attempts 
+ADD CONSTRAINT unique_user_quiz UNIQUE (user_id, quiz_id);
+-------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS student_question_answers (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id),
+    topic_id VARCHAR(50) NOT NULL,
+    topic_name VARCHAR(255) NOT NULL,
+    part_number INT NOT NULL CHECK (part_number IN (1, 2, 3)),
+    question_id VARCHAR(50) NOT NULL,
+    selected_option TEXT,
+    is_correct BOOLEAN NOT NULL,
+    answered_at TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT unique_user_question UNIQUE (user_id, question_id)
+);
+
+-- Index for instant lookups on topic/part reloads
+CREATE INDEX IF NOT EXISTS idx_sqa_user_topic ON student_question_answers(user_id, topic_id);
+
+
+
