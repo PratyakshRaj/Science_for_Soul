@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from sqlalchemy import text
 import pyTigerGraph as tg
 
-from storage_service import generate_secure_expiry_url
+from storage_service import generate_secure_expiry_url, generate_presigned_upload_url
 from progress_service import (
     process_topic_completion, 
     process_quiz_submission,
@@ -105,6 +105,54 @@ app.add_middleware(
 async def get_db() -> AsyncSession:
     async with AsyncSessionLocal() as session:
         yield session
+
+# 🔐 Teacher Authorization Dependency
+async def require_teacher(user_id: int, db: AsyncSession = Depends(get_db)):
+    query = text("SELECT role FROM users WHERE id = :id AND is_active = TRUE")
+    result = await db.execute(query, {"id": user_id})
+    role = result.scalar()
+    
+    if not role or role not in ["teacher", "admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="⛔ Access denied. Teacher or Admin role required."
+        )
+    return user_id
+
+# 1. Pydantic Payload Schema
+class PresignedUploadRequest(BaseModel):
+    file_name: str     # e.g., "vectors_solution.png" or "chapter1.pdf"
+    file_type: str     # e.g., "image/png", "application/pdf", "video/mp4"
+    category: str      # "topic_doc", "solution_doc", "quiz_doc", "topic_video"
+
+# 2. Teacher Upload API Endpoint
+@app.post("/api/admin/media/upload-url")
+async def get_teacher_presigned_upload_url(
+    payload: PresignedUploadRequest,
+    teacher_id: int = Depends(require_teacher)
+):
+    """
+    Generates a presigned Cloudflare R2 upload link. 
+    Requires teacher or admin user role.
+    """
+    try:
+        res = await generate_presigned_upload_url(
+            category=payload.category,
+            file_name=payload.file_name,
+            file_type=payload.file_type
+        )
+        return {
+            "status": "success",
+            "teacher_id": teacher_id,
+            "upload_url": res["upload_url"],
+            "r2_storage_key": res["r2_storage_key"]
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate upload URL: {str(e)}"
+        )
+
 
 # ----------------------------------------------------
 # 🔄 THREAD-SAFE LAZY INITIALIZATION PATTERN
